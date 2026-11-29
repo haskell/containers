@@ -11,6 +11,17 @@ on:
 jobs:
   # s390x is 31-bit-address/32-bit-data and big-endian
   s390x:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # Debian bookworm has GHC 9.0.2. We want to test on an old GHC, in
+        # particular because of
+        # https://github.com/haskell/containers/issues/1279.
+        - distro: bookworm
+        - distro: ubuntu26.04
+
+    name: s390x - ${{ matrix.distro }}
     runs-on: ubuntu-latest
 
     # Not required, but speeds up builds by storing container images in a
@@ -24,11 +35,7 @@ jobs:
       with:
         arch: s390x
 
-        # ubuntu_rolling is currently Ubuntu 25. Consider switching this to an
-        # LTS.
-        # Do not use ubuntu24.04 since it comes with ghc and cabal versions that
-        # segfault (possibly https://gitlab.haskell.org/ghc/ghc/-/issues/24163).
-        distro: ubuntu_rolling
+        distro: ${{ matrix.distro }}
 
         # Not required, but speeds up builds by storing container images in a
         # GitHub package registry.
@@ -39,10 +46,18 @@ jobs:
           apt-get update -y
           apt-get install -y ghc cabal-install
 
-        # Test without optimizations because it is much slower otherwise
         run: |
           ghc --version
           cabal --version
+
+          export CABAL_CONFIG=cabalconfig
+          cabal user-config init
+          # Set secure: False for hackage.haskell.org to avoid
+          # https://github.com/haskell/cabal/issues/12367
+          sed -i 's/-- secure: True/secure: False/' $CABAL_CONFIG
+          cat $CABAL_CONFIG
+
+          # Disable optimizations because builds are far slower otherwise
           sed -i 's/containers\//-- &/' cabal.project
           cat cabal.project
           cat >> cabal.project.local <<EOF
@@ -52,6 +67,7 @@ jobs:
             -- This overrides the -O2 in containers-tests's ghc-options
             ghc-options: -O0
           EOF
+
           cabal update
           cabal build all:tests  # Workaround for https://github.com/haskell/cabal/issues/11677
           cabal test all
