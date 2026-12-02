@@ -18,6 +18,10 @@
 #ifdef USE_ST_MONAD
 {-# LANGUAGE RankNTypes #-}
 #endif
+#ifdef ARRAY_BIG_ENDIAN_WORKAROUND
+{-# LANGUAGE MagicHash #-}
+{-# LANGUAGE UnboxedTuples #-}
+#endif
 
 -----------------------------------------------------------------------------
 -- |
@@ -111,14 +115,15 @@ import Prelude ()
 #if USE_ST_MONAD
 import Control.Monad.ST
 import Data.Array.ST (newArray, readArray, writeArray)
-# if USE_UNBOXED_ARRAYS
 import Data.Array.ST (STUArray)
-# else
-import Data.Array.ST (STArray)
-# endif
 #else
 import Data.IntSet (IntSet)
 import qualified Data.IntSet as Set
+#endif
+#ifdef ARRAY_BIG_ENDIAN_WORKAROUND
+import qualified Data.Array.Base
+import qualified GHC.Exts
+import qualified GHC.ST
 #endif
 import Data.Tree (Tree(..), Forest)
 import qualified Data.Tree as Tree
@@ -130,12 +135,8 @@ import qualified Data.Foldable1 as F1
 #endif
 import Control.DeepSeq (NFData(rnf),NFData1(liftRnf))
 import Data.Array
-#if USE_UNBOXED_ARRAYS
 import qualified Data.Array.Unboxed as UA
 import Data.Array.Unboxed ( UArray )
-#else
-import qualified Data.Array as UA
-#endif
 import qualified Data.List as L
 import Data.List.NonEmpty (NonEmpty(..))
 import qualified Data.List.NonEmpty as NE
@@ -370,10 +371,6 @@ type Bounds  = (Vertex, Vertex)
 -- | An edge from the first vertex to the second.
 type Edge    = (Vertex, Vertex)
 
-#if !USE_UNBOXED_ARRAYS
-type UArray i a = Array i a
-#endif
-
 -- | \(O(V)\). Returns the list of vertices in the graph.
 --
 -- ==== __Examples__
@@ -597,12 +594,31 @@ dfs !g vs0 = run (bounds g) $ \contains include ->
 
 newArrayBool
   :: Bounds
-#if USE_UNBOXED_ARRAYS
   -> ST s (STUArray s Vertex Bool)
-#else
-  -> ST s (STArray s Vertex Bool)
-#endif
-newArrayBool bnds = newArray bnds False
+newArrayBool bnds =
+# ifdef ARRAY_BIG_ENDIAN_WORKAROUND
+  do
+  arr@(Data.Array.Base.STUArray _ _ (GHC.Exts.I# n#) arr#) <- newArray bnds False
+  case n# of
+    0# -> pure arr
+    _ -> do
+      -- arr# is a MutableByteArray# where all bits in the last word may not be
+      -- initialized to 0 because of
+      -- https://gitlab.haskell.org/ghc/ghc/-/work_items/16998
+      -- So we do that explicitly.
+      let lastWordIndex# =
+#  if WORD_SIZE_IN_BITS == 64
+            ( n# GHC.Exts.-# 1# ) `GHC.Exts.uncheckedIShiftRA#` 6#
+#  elif WORD_SIZE_IN_BITS == 32
+            ( n# GHC.Exts.-# 1# ) `GHC.Exts.uncheckedIShiftRA#` 5#
+#  endif
+      GHC.ST.ST (\s0# ->
+        case GHC.Exts.writeWordArray# arr# lastWordIndex# 0## s0# of
+          s1# -> (# s1#, () #) )
+      pure arr
+# else /* !ARRAY_BIG_ENDIAN_WORKAROUND */
+  newArray bnds False
+# endif
 
 run
   :: Bounds
