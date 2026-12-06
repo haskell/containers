@@ -766,6 +766,7 @@ disjoint (Bin _ x l r) t
   = not found && disjoint l lt && disjoint r gt
   where
     (lt,found,gt) = splitMember x t
+{-# INLINABLE disjoint #-}
 
 {--------------------------------------------------------------------
   Minimal, Maximal

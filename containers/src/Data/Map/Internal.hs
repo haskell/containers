@@ -2033,6 +2033,7 @@ disjoint (Bin _ k _ l r) t
   = not found && disjoint l lt && disjoint r gt
   where
     (lt,found,gt) = splitMember k t
+{-# INLINABLE disjoint #-}
 
 {--------------------------------------------------------------------
   Compose
