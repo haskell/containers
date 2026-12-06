@@ -512,9 +512,9 @@ graphFromEdges' x = (a,b) where
 --
 -- Get the label for a given key.
 --
--- > let getNodePart (n, _, _) = n
+-- > getNodePart (n, _, _) = n
 -- > (graph, nodeFromVertex, vertexFromKey) = graphFromEdges [("a", 'a', ['b']), ("b", 'b', ['c']), ("c", 'c', [])]
--- > getNodePart . nodeFromVertex <$> vertexFromKey 'a' == Just "A"
+-- > (getNodePart . nodeFromVertex <$> vertexFromKey 'a') == Just "a"
 --
 graphFromEdges
         :: Ord key
