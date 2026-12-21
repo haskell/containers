@@ -48,9 +48,8 @@ Looking for more resources?
 If you've worked your way through the documentation here and you're looking for
 more examples or tutorials you should check out:
 
-- `haskell-lang.org's containers tutorial
-  <https://haskell-lang.org/library/containers>`_
-- `Learn You a Haskell "Modules" chapter <http://learnyouahaskell.com/modules>`_
+- `Learn You a Haskell "Modules" chapter
+  <https://learnyouahaskell.github.io/modules.html>`_
 
 .. _installing:
 
