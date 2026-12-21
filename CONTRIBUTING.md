@@ -93,7 +93,7 @@ The API documentation is generated using Haddock which is invoked with
 `cabal haddock`.
 
 The "user's manual" is served by ReadTheDocs at
-https://haskell-containers.readthedocs.io and live in the `docs/` directory. To
+https://haskell-containers.readthedocs.io and lives in the `docs/` directory. To
 build it locally run `pip install sphinx sphinx-autobuild sphinx_rtd_theme` to
 install the dependencies, `git submodule update --init`, and then
 `cd containers/docs/ && make html`.
