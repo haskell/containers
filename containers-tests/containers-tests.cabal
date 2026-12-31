@@ -88,6 +88,8 @@ library
 
   include-dirs:     ../containers/include
   hs-source-dirs:   ../containers/src
+  if impl(ghc)
+    hs-source-dirs: ../containers/prim-ghc
 
   ghc-options:      -O2 -Wall
   if impl(ghc >= 8.6)
@@ -138,6 +140,21 @@ library
     Utils.Containers.Internal.State
     Utils.Containers.Internal.Strict
     Utils.Containers.Internal.EqOrdUtil
+    Utils.Containers.Internal.MachDeps
+    Utils.Containers.Internal.PrimArray
+    Utils.Containers.Internal.Prim
+    Utils.Containers.Internal.SmallArray
+    Utils.Containers.Internal.UnliftedClass
+    Utils.Containers.Internal.UnliftedMutVar
+    Utils.Containers.Internal.UnliftedSmallArray
+    Data.Sequence.Internal.Sorting.Arrayer
+    Data.Sequence.Internal.Sorting.Med5
+    Data.Sequence.Internal.Sorting.Median
+    Data.Sequence.Internal.Sorting.MergeSort
+    Data.Sequence.Internal.Sorting.Partitioner
+    Data.Sequence.Internal.Sorting.Incremental
+
+
 
   if impl(ghc >= 8.6)
     ghc-options: -Werror

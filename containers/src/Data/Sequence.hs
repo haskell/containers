@@ -199,6 +199,8 @@ module Data.Sequence (
     sort,           -- :: Ord a => Seq a -> Seq a
     sortBy,         -- :: (a -> a -> Ordering) -> Seq a -> Seq a
     sortOn,         -- :: Ord b => (a -> b) -> Seq a -> Seq a
+    incSort,        -- :: Ord a => Seq a -> Seq a
+    incSortBy,      -- :: (a -> a -> Ordering) -> Seq a -> Seq a
     unstableSort,   -- :: Ord a => Seq a -> Seq a
     unstableSortBy, -- :: (a -> a -> Ordering) -> Seq a -> Seq a
     unstableSortOn, -- :: Ord b => (a -> b) -> Seq a -> Seq a
@@ -253,6 +255,7 @@ module Data.Sequence (
 
 import Data.Sequence.Internal
 import Data.Sequence.Internal.Sorting
+import Data.Sequence.Internal.Sorting.Incremental (incSort, incSortBy)
 import Prelude ()
 #ifdef __HADDOCK_VERSION__
 import Control.Monad (Monad (..))

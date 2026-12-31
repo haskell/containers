@@ -66,7 +66,7 @@
 -----------------------------------------------------------------------------
 
 module Data.Sequence.Internal (
-    Elem(..), FingerTree(..), Node(..), Digit(..), Sized(..), MaybeForce,
+    Elem(..), FingerTree(..), Node(..), Digit(..), Place (..), Sized(..), Split (..), MaybeForce,
 #if defined(DEFINE_PATTERN_SYNONYMS)
     Seq (.., Empty, (:<|), (:|>)),
 #else
@@ -177,6 +177,14 @@ module Data.Sequence.Internal (
     zipWith4,       -- :: (a -> b -> c -> d -> e) -> Seq a -> Seq b -> Seq c -> Seq d -> Seq e
     unzip,          -- :: Seq (a, b) -> (Seq a, Seq b)
     unzipWith,      -- :: (a -> (b, c)) -> Seq a -> (Seq b, Seq c)
+
+-- Internal stuff
+    appendTree,     -- :: Sized a => FingerTree a -> FingerTree a -> FingerTree a
+    consTree,       -- :: Sized a => a -> FingerTree a -> FingerTree a
+    snocTree,       -- :: Sized a => FingerTree a -> a -> FingerTree a
+    lookupTree,     -- ::Sized a => Int -> FingerTree a -> Place a
+    splitTree,      -- :: Sized a => Int -> FingerTree a -> Split a
+
 #ifdef TESTING
     deep,
     node2,
@@ -243,6 +251,7 @@ import Data.Functor.Identity (Identity(..))
 import Utils.Containers.Internal.Strict (StrictPair (..), toPair)
 import Control.Monad.Zip (MonadZip (..))
 import Control.Monad.Fix (MonadFix (..), fix)
+import Utils.Containers.Internal.SmallArray (SmallArray, sizeofSmallArray)
 
 default ()
 
@@ -260,7 +269,7 @@ infixr 6 <>
 
 infixr 5 `consTree`
 infixl 5 `snocTree`
-infixr 5 `appendTree0`
+infixr 5 `appendTree`
 
 infixr 5 ><
 infixr 5 <|, :<
@@ -300,6 +309,9 @@ pattern xs :|> x <- (viewr -> xs :> x)
 
 class Sized a where
     size :: a -> Int
+
+instance Sized (SmallArray a) where
+  size sa = sizeofSmallArray sa
 
 -- In much the same way that Sized lets us handle the
 -- sizes of elements and nodes uniformly, MaybeForce lets
@@ -1998,32 +2010,34 @@ snocTree' (Deep s pr m (One a)) b =
 
 -- | \( O(\log(\min(n_1,n_2))) \). Concatenate two sequences.
 (><)            :: Seq a -> Seq a -> Seq a
-Seq xs >< Seq ys = Seq (appendTree0 xs ys)
+Seq xs >< Seq ys = Seq (appendTree xs ys)
 
 -- The appendTree/addDigits gunk below was originally machine generated via mkappend.hs,
 -- but has since been manually edited to include strictness annotations.
 
-appendTree0 :: FingerTree (Elem a) -> FingerTree (Elem a) -> FingerTree (Elem a)
-appendTree0 EmptyT xs =
+{-# SPECIALIZE appendTree :: FingerTree (Elem a) -> FingerTree (Elem a) -> FingerTree (Elem a) #-}
+appendTree :: Sized a => FingerTree a -> FingerTree a -> FingerTree a
+appendTree EmptyT xs =
     xs
-appendTree0 xs EmptyT =
+appendTree xs EmptyT =
     xs
-appendTree0 (Single x) xs
+appendTree (Single x) xs
     -- See Note [Size overflow checks]
   | sizePlusOneOverflows (size xs) = seqTooLargeError
   | otherwise = x `consTree` xs
-appendTree0 xs (Single x)
+appendTree xs (Single x)
     -- See Note [Size overflow checks]
   | sizePlusOneOverflows (size xs) = seqTooLargeError
   | otherwise = xs `snocTree` x
-appendTree0 (Deep s1 pr1 m1 sf1) (Deep s2 pr2 m2 sf2) =
+appendTree (Deep s1 pr1 m1 sf1) (Deep s2 pr2 m2 sf2) =
   -- See Note [Size overflow checks]
   case sizeSum s1 s2 of
     Nothing -> seqTooLargeError
     Just sz -> Deep sz pr1 m sf2
   where !m = addDigits0 m1 sf1 pr2 m2
 
-addDigits0 :: FingerTree (Node (Elem a)) -> Digit (Elem a) -> Digit (Elem a) -> FingerTree (Node (Elem a)) -> FingerTree (Node (Elem a))
+{-# SPECIALIZE addDigits0 :: FingerTree (Node (Elem a)) -> Digit (Elem a) -> Digit (Elem a) -> FingerTree (Node (Elem a)) -> FingerTree (Node (Elem a)) #-}
+addDigits0 :: Sized a => FingerTree (Node a) -> Digit a -> Digit a -> FingerTree (Node a) -> FingerTree (Node a)
 addDigits0 m1 (One a) (One b) m2 =
     appendTree1 m1 (node2 a b) m2
 addDigits0 m1 (One a) (Two b c) m2 =
@@ -3919,7 +3933,9 @@ uncheckedSplitAt :: Int -> Seq a -> (Seq a, Seq a)
 uncheckedSplitAt i (Seq xs) = case splitTreeE i xs of
   l :*: r -> (Seq l, Seq r)
 
-data Split a = Split !(FingerTree (Node a)) !(Node a) !(FingerTree (Node a))
+-- | CAUTION: Split should typically only be used for /data/ like 'Node' or 'Seq', not for
+-- 'Elem'. Otherwise, it can force things illegitimately.
+data Split a = Split !(FingerTree a) !a !(FingerTree a)
 #ifdef TESTING
     deriving Show
 #endif
@@ -3931,7 +3947,7 @@ splitTreeE i t@(Single _)
    | otherwise = t :*: EmptyT
 splitTreeE i (Deep s pr m sf)
   | i < spr     = splitPrefixE i s pr m sf
-  | i < spm     = case splitTreeN im m of
+  | i < spm     = case splitTree im m of
             Split ml xs mr -> splitMiddleE (im - size ml) s spr pr ml xs mr sf
   | otherwise   = splitSuffixE (i - spm) s pr m sf
   where
@@ -3939,20 +3955,24 @@ splitTreeE i (Deep s pr m sf)
     spm     = spr + size m
     im      = i - spr
 
-splitTreeN :: Int -> FingerTree (Node a) -> Split a
-splitTreeN !_i EmptyT = error "splitTreeN of empty tree"
-splitTreeN _i (Single x) = Split EmptyT x EmptyT
-splitTreeN i (Deep s pr m sf)
+{-# SPECIALIZE splitTree :: Int -> FingerTree (Node a) -> Split (Node a) #-}
+splitTree :: Sized a => Int -> FingerTree a -> Split a
+splitTree !_i EmptyT = error "splitTree of empty tree"
+splitTree _i (Single x) = Split EmptyT x EmptyT
+splitTree i (Deep s pr m sf)
   | i < spr     = splitPrefixN i s pr m sf
-  | i < spm     = case splitTreeN im m of
+  | i < spm     = case splitTree im m of
             Split ml xs mr -> splitMiddleN (im - size ml) s spr pr ml xs mr sf
   | otherwise   = splitSuffixN (i - spm) s pr m sf  where
     spr     = size pr
     spm     = spr + size m
     im      = i - spr
 
-splitMiddleN :: Int -> Int -> Int
+{-# SPECIALIZE splitMiddleN :: Int -> Int -> Int
              -> Digit (Node a) -> FingerTree (Node (Node a)) -> Node (Node a) -> FingerTree (Node (Node a)) -> Digit (Node a)
+             -> Split (Node a) #-}
+splitMiddleN :: Sized a => Int -> Int -> Int
+             -> Digit a -> FingerTree (Node a) -> Node a -> FingerTree (Node a) -> Digit a
              -> Split a
 splitMiddleN i s spr pr ml (Node2 _ a b) mr sf
   | i < sa      = Split (pullR sprml pr ml) a (Deep (s - sprmla) (One b) mr sf)
@@ -4006,7 +4026,9 @@ splitPrefixE i s (Four a b c d) m sf = case i of
   2 -> Deep 2 (One a) EmptyT (One b) :*: Deep (s - 2) (Two c d) m sf
   _ -> Deep 3 (Two a b) EmptyT (One c) :*: Deep (s - 3) (One d) m sf
 
-splitPrefixN :: Int -> Int -> Digit (Node a) -> FingerTree (Node (Node a)) -> Digit (Node a) ->
+{-# SPECIALIZE splitPrefixN :: Int -> Int -> Digit (Node a) -> FingerTree (Node (Node a)) -> Digit (Node a) ->
+                    Split (Node a) #-}
+splitPrefixN :: Sized a => Int -> Int -> Digit a -> FingerTree (Node a) -> Digit a ->
                     Split a
 splitPrefixN !_i !s (One a) m sf = Split EmptyT a (pullL (s - size a) m sf)
 splitPrefixN i s (Two a b) m sf
@@ -4047,7 +4069,9 @@ splitSuffixE i s pr m (Four a b c d) = case i of
   2 -> Deep (s - 2) pr m (Two a b) :*: Deep 2 (One c) EmptyT (One d)
   _ -> Deep (s - 1) pr m (Three a b c) :*: Single d
 
-splitSuffixN :: Int -> Int -> Digit (Node a) -> FingerTree (Node (Node a)) -> Digit (Node a) ->
+{-# SPECIALIZE splitSuffixN :: Int -> Int -> Digit (Node a) -> FingerTree (Node (Node a)) -> Digit (Node a) ->
+   Split (Node a) #-}
+splitSuffixN :: Sized a => Int -> Int -> Digit a -> FingerTree (Node a) -> Digit a ->
    Split a
 splitSuffixN !_i !s pr m (One a) = Split (pullR (s - size a) pr m) a EmptyT
 splitSuffixN i s pr m (Two a b)

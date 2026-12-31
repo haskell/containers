@@ -116,8 +116,10 @@ main = defaultMain $ testGroup "seq-properties"
        , testProperty "filter" prop_filter
        , testProperty "mapMaybe" prop_mapMaybe
        , testProperty "sort" prop_sort
+       , testProperty "incSort" prop_incSort
        , testProperty "sortStable" prop_sortStable
        , testProperty "sortBy" prop_sortBy
+       , testProperty "incSortBy" prop_incSortBy
        , testProperty "sortOn" prop_sortOn
        , testProperty "sortOnStable" prop_sortOnStable
        , testProperty "unstableSort" prop_unstableSort
@@ -742,6 +744,13 @@ prop_sort xs =
   where
     xs' = sort xs
 
+prop_incSort :: Seq OrdA -> Property
+prop_incSort xs =
+  valid xs' .&&.
+  toList xs' === Data.List.sort (toList xs)
+  where
+    xs' = incSort xs
+
 data UnstableOrd = UnstableOrd OrdA A
     deriving (Show)
 
@@ -772,6 +781,13 @@ prop_sortBy xs =
   toList xs' === Data.List.sortBy (comparing fst) (toList xs)
   where
     xs' = sortBy (comparing fst) xs
+
+prop_incSortBy :: Seq (OrdA, B) -> Property
+prop_incSortBy xs =
+  valid xs' .&&.
+  toList xs' === Data.List.sortBy (comparing fst) (toList xs)
+  where
+    xs' = incSortBy (comparing fst) xs
 
 prop_sortOn :: Fun A OrdB -> Seq A -> Property
 prop_sortOn f xs =
