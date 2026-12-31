@@ -50,6 +50,8 @@ Library
     elif impl(ghc)
        build-depends: template-haskell
     hs-source-dirs: src
+    if impl(ghc)
+       hs-source-dirs: prim-ghc
     ghc-options: -O2 -Wall
 
     other-extensions: CPP, BangPatterns
@@ -88,6 +90,12 @@ Library
         Data.Tree
 
     other-modules:
+        Data.Sequence.Internal.Sorting.Arrayer
+        Data.Sequence.Internal.Sorting.Med5
+        Data.Sequence.Internal.Sorting.Median
+        Data.Sequence.Internal.Sorting.MergeSort
+        Data.Sequence.Internal.Sorting.Partitioner
+        Data.Sequence.Internal.Sorting.Incremental
         Utils.Containers.Internal.Prelude
         Utils.Containers.Internal.State
         Utils.Containers.Internal.Strict
@@ -95,5 +103,12 @@ Library
         Utils.Containers.Internal.EqOrdUtil
         Utils.Containers.Internal.BitUtil
         Utils.Containers.Internal.BitQueue
+        Utils.Containers.Internal.MachDeps
+        Utils.Containers.Internal.PrimArray
+        Utils.Containers.Internal.Prim
+        Utils.Containers.Internal.SmallArray
+        Utils.Containers.Internal.UnliftedClass
+        Utils.Containers.Internal.UnliftedMutVar
+        Utils.Containers.Internal.UnliftedSmallArray
 
     include-dirs: include
